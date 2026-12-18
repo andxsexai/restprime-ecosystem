@@ -6,9 +6,10 @@ import GlassCard from '../components/ui/GlassCard.jsx'
 import PremiumButton from '../components/ui/PremiumButton.jsx'
 import ExtensionBar from '../components/ExtensionBar.jsx'
 import RouletteText from '../components/RouletteText.jsx'
+import ShiftCard from '../components/ShiftCard.jsx'
 
 export default function Dashboard({
-  day, canAct, decisions = [], onPublish, onEdit, onOpenPlan, onOpenAgent, onOpenChannels, onOpenThree, onOpenRework, onOpenCheck, onOpenEvents, onReview, onStatus, onToggleExtension,
+  day, canAct, decisions = [], onPublish, onEdit, onOpenPlan, onOpenChannels, onOpenThree, onOpenCheck, onOpenEvents, onReview, onStatus, onToggleExtension, openTasks = 0, doneTasks = 0,
 }) {
   const date = dateForDay(day.day)
   return (
@@ -20,7 +21,7 @@ export default function Dashboard({
         </div>
         <h2 className="font-display mt-2 text-4xl italic text-[#F4F0E6]"><RouletteText>Пост этого дня</RouletteText></h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#7A8580]">
-          Обзор нужен для одного: прочитать текст на сегодняшнюю дату, поставить его на проверку и открыть Telegram. Календарь, агент и каналы живут в своих вкладках.
+          Сначала текст на сегодняшнюю дату, потом статус и Telegram. План с календарём и три дня с переработкой собраны в две кнопки. Вопросы — у помощника справа внизу.
         </p>
         <p className="mt-4 text-sm text-[#C9A96A]">{formatLong(date)} · {formatWeekday(date)}</p>
         {day.hook && <p className="mt-2 text-sm text-[#C6FF5E]">{day.hook}</p>}
@@ -38,26 +39,19 @@ export default function Dashboard({
         </div>
       </GlassCard>
       <GlassCard className="space-y-3 lg:col-span-4">
+        <ShiftCard day={day} openTasks={openTasks} doneTasks={doneTasks} />
         <p className="text-[11px] uppercase tracking-[0.18em] text-[#C9A96A]">Куда идти дальше</p>
         <button type="button" onClick={onOpenPlan} className="group block-hover w-full rounded-2xl border border-[#C9A96A]/30 px-4 py-3 text-left">
           <RouletteText className="text-sm font-semibold text-[#F4F0E6]">План</RouletteText>
-          <RouletteText className="mt-1 text-xs text-[#7A8580]">Все 30 дней, статусы и проверка</RouletteText>
+          <RouletteText className="mt-1 text-xs text-[#7A8580]">Календарь, дни меню и год вперёд</RouletteText>
         </button>
-        <button type="button" onClick={onOpenAgent} className="group block-hover w-full rounded-2xl border border-[#C9A96A]/30 px-4 py-3 text-left">
-          <RouletteText className="text-sm font-semibold text-[#F4F0E6]">Агент</RouletteText>
-          <RouletteText className="mt-1 text-xs text-[#7A8580]">Выбрать день и пересобрать текст</RouletteText>
+        <button type="button" onClick={onOpenThree} className="group block-hover w-full rounded-2xl border border-[#C6FF5E]/30 px-4 py-3 text-left">
+          <RouletteText className="text-sm font-semibold text-[#F4F0E6]">3 дня и переработка</RouletteText>
+          <RouletteText className="mt-1 text-xs text-[#7A8580]">Посты, рилсы и лента каналов в одной кнопке</RouletteText>
         </button>
         <button type="button" onClick={onOpenChannels} className="group block-hover w-full rounded-2xl border border-[#C9A96A]/30 px-4 py-3 text-left">
           <RouletteText className="text-sm font-semibold text-[#F4F0E6]">Каналы</RouletteText>
-          <RouletteText className="mt-1 text-xs text-[#7A8580]">Чужие посты за три дня и переработка</RouletteText>
-        </button>
-        <button type="button" onClick={onOpenThree} className="group block-hover w-full rounded-2xl border border-[#C6FF5E]/30 px-4 py-3 text-left">
-          <RouletteText className="text-sm font-semibold text-[#F4F0E6]">3 дня вперёд</RouletteText>
-          <RouletteText className="mt-1 text-xs text-[#7A8580]">По три поста и три рилс на каждый день</RouletteText>
-        </button>
-        <button type="button" onClick={onOpenRework} className="group block-hover w-full rounded-2xl border border-[#C6FF5E]/30 px-4 py-3 text-left">
-          <RouletteText className="text-sm font-semibold text-[#F4F0E6]">Переработка</RouletteText>
-          <RouletteText className="mt-1 text-xs text-[#7A8580]">Пересобиратор: тема ленты, свой текст «Кедра»</RouletteText>
+          <RouletteText className="mt-1 text-xs text-[#7A8580]">Московский Telegram за три дня</RouletteText>
         </button>
         <button type="button" onClick={onOpenCheck} className="group block-hover w-full rounded-2xl border border-[#C6FF5E]/30 px-4 py-3 text-left">
           <RouletteText className="text-sm font-semibold text-[#F4F0E6]">Проверка</RouletteText>

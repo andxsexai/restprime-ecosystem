@@ -54,3 +54,26 @@ export function generateInfinitePlan(startDate = isoDate(PLAN_START), limit = 36
 export function planStartsOn() {
   return isoDate(PLAN_START)
 }
+
+export function dayOnDate(days, date) {
+  const todayNumber = planDayForDate(date)
+  const hit = (days || []).find((item) => item.day === todayNumber)
+  if (hit || !todayNumber) return hit || days?.[0] || null
+  const source = seasonDay(date, todayNumber)
+  const postText = composePost({ ...source, day: todayNumber }, { date, variant: todayNumber % 8 })
+  return {
+    day: todayNumber,
+    status: 'review',
+    title: source.title,
+    hook: postText.split('\n\n')[0] || source.title,
+    scene: source.scene,
+    dish: source.dish,
+    margin: source.margin,
+    pillar: source.pillar,
+    postText,
+    rubric: 'sense',
+    funnel: 'offer',
+    hookType: 'emotion',
+    seasonal: true,
+  }
+}

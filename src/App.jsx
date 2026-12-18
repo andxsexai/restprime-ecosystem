@@ -6,6 +6,14 @@ import { FLAGSHIP } from './data/place.js'
 import { starterChat, starterFiles, starterTelegram, videoPresets } from './data/suite.js'
 import { motion } from 'framer-motion'
 import Sidebar, { NAV } from './components/layout/Sidebar.jsx'
+import AssistantDock from './components/AssistantDock.jsx'
+import PlanBoard from './pages/PlanBoard.jsx'
+import AheadBoard from './pages/AheadBoard.jsx'
+import YearPlan from './pages/YearPlan.jsx'
+import B2bDesk from './pages/B2bDesk.jsx'
+import BoardShell from './pages/BoardShell.jsx'
+import { loadHidden, saveHidden } from './lib/navPrefs.js'
+import { boardId, loadBoards, saveBoards } from './lib/boards.js'
 import TopBar from './components/layout/TopBar.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import AIAgent from './pages/AIAgent.jsx'
@@ -16,7 +24,7 @@ import { improveReel, shownPost, wideFromDay, wordCount, writeFromNews, writeLik
 import telegramFeed from './data/telegramFeed.json'
 import { applyTrend, nextTrend, trendBoards, trends } from './data/trends.js'
 import { dateForDay, formatLong, isoDate, moscowToday, planDayForDate } from './lib/planDates.js'
-import { adaptSourceToToday } from './lib/generateContent.js'
+import { adaptSourceToToday, dayOnDate } from './lib/generateContent.js'
 import { autoPlan, findRepeats } from './lib/autoPlan.js'
 import { readSignals } from './lib/signals.js'
 import { buildReworkPack } from './lib/rework.js'
@@ -248,6 +256,11 @@ export default function App() {
   const news = newsFeed
   const [projectDraft, setProjectDraft] = useState({ title: '', channel: 'Съёмка', note: '' })
   const [access, setAccess] = useState(loadAccess)
+  const [board, setBoard] = useState('kedr')
+  const [extraBoards, setExtraBoards] = useState(loadBoards)
+  const [hiddenNav, setHiddenNav] = useState(loadHidden)
+  const [planMode, setPlanMode] = useState('days')
+  const [aheadMode, setAheadMode] = useState('three')
   const [authMode, setAuthMode] = useState(null)
   const [authError, setAuthError] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
@@ -274,9 +287,12 @@ export default function App() {
   const approved = days.filter((item) => item.status === 'approved' || item.status === 'agreed')
   const recentNews = useMemo(() => {
     const limit = isoDate(clock)
-    return news.filter((item) => item.iso && item.iso <= limit).sort((a, b) => b.iso.localeCompare(a.iso))
+    const ahead = new Date(clock)
+    ahead.setFullYear(ahead.getFullYear() + 1)
+    const cap = isoDate(ahead)
+    return news.filter((item) => item.iso && (item.horizon ? item.iso <= cap : item.iso <= limit)).sort((a, b) => (a.horizon === b.horizon ? b.iso.localeCompare(a.iso) : a.horizon ? -1 : 1))
   }, [news, clock])
-  const todayDay = days.find((item) => item.day === todayNumber) || days[0]
+  const todayDay = dayOnDate(days, clock) || days[0]
   const todayLabel = formatLong(clock)
   const channels = useMemo(() => liveChannels(channelPrefs), [channelPrefs])
   const hiddenChannels = useMemo(() => hiddenDefaults(channelPrefs), [channelPrefs])
@@ -1622,17 +1638,41 @@ export default function App() {
     notify('Вы вышли. Снова открыт только просмотр.')
   }
 
-  const section = NAV.find((item) => item.id === (tab === 'analytics' ? 'check' : tab))?.title || 'Сегодня'
+  const section = board === 'b2b'
+    ? 'B2B'
+    : board !== 'kedr'
+      ? (extraBoards.find((item) => item.id === board)?.title || 'Дашборд')
+      : (NAV.find((item) => item.id === (tab === 'analytics' ? 'check' : tab === 'calendar-year' || tab === 'plan-30' || tab === 'year-plan' ? 'plan-board' : tab === 'three-days' || tab === 'rework' ? 'ahead' : tab))?.title || 'Сегодня')
   const reviewItem = days.find((item) => item.day === reviewDay) || null
   const reelSources = news.filter((item) => REEL_SOURCE_IDS.includes(item.id))
   return (
     <div className="min-h-screen lg:flex">
       <Sidebar
         tab={tab}
-        onTab={setTab}
+        onTab={(id) => {
+          if (id === 'plan-board' || id === 'calendar-year' || id === 'plan-30') setPlanMode(id === 'calendar-year' ? 'calendar' : 'days')
+          if (id === 'ahead' || id === 'three-days' || id === 'rework') setAheadMode(id === 'rework' ? 'rework' : 'three')
+          setBoard('kedr')
+          setTab(id)
+        }}
         open={navOpen}
         onClose={() => setNavOpen(false)}
         isDeveloper={isDeveloper}
+        boards={extraBoards}
+        board={board}
+        onBoard={setBoard}
+        hidden={hiddenNav}
+        onToggleNav={(id) => setHiddenNav((current) => {
+          const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+          saveHidden(next)
+          return next
+        })}
+        onAddBoard={(title) => {
+          const next = [...extraBoards, { id: boardId(), title, note: 'Свой стол кабинета' }]
+          setExtraBoards(next)
+          saveBoards(next)
+          setBoard(next[next.length - 1].id)
+        }}
       />
       <div className="min-w-0 flex-1">
       <TopBar
@@ -1667,18 +1707,20 @@ export default function App() {
           </div>
         )}
         <Suspense fallback={<p className="py-16 text-center text-sm text-[#7A8580]">Открываем раздел…</p>}>
-        <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.28 }}>
-        {tab === 'overview' && (
+        <motion.div key={`${board}-${tab}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.28 }}>
+        {board === 'b2b' && <B2bDesk onCopy={notify} />}
+        {board !== 'kedr' && board !== 'b2b' && <BoardShell board={extraBoards.find((item) => item.id === board) || { title: 'Дашборд' }} onBack={() => setBoard('kedr')} />}
+        {board === 'kedr' && tab === 'overview' && (
           <Dashboard
             day={todayDay}
             canAct={canAct}
+            openTasks={livingOf(tasks).filter((task) => !task.doneAt).length}
+            doneTasks={livingOf(tasks).filter((task) => task.doneAt).length}
             onPublish={() => openChannel('telegram', todayDay)}
             onEdit={() => { setFocus(todayDay.day); setTab('posts-edit') }}
-            onOpenPlan={() => setTab('plan-30')}
-            onOpenAgent={() => setTab('agent')}
+            onOpenPlan={() => { setPlanMode('days'); setTab('plan-board') }}
             onOpenChannels={() => setTab('tg-channels')}
-            onOpenThree={() => setTab('three-days')}
-            onOpenRework={() => openRework()}
+            onOpenThree={() => { setAheadMode('three'); setTab('ahead') }}
             onOpenCheck={() => setTab('check')}
             onOpenEvents={() => setTab('events-30')}
             decisions={chat.filter((item) => item.attachment?.kind === 'decision').slice(-3).reverse()}
@@ -1687,15 +1729,57 @@ export default function App() {
             onToggleExtension={toggleExtension}
           />
         )}
-        {tab === 'calendar-year' && (
-          <YearCalendar
-            days={days}
-            todayIso={isoDate(clock)}
-            onOpenDay={(dayNumber) => { setFocus(dayNumber); setTab('plan-30') }}
-            onCopy={async (text) => { await copyText(text); notify('Текст скопирован.') }}
+        {board === 'kedr' && (tab === 'plan-board' || tab === 'plan-30' || tab === 'calendar-year' || tab === 'year-plan') && (
+          <PlanBoard
+            mode={tab === 'calendar-year' ? 'calendar' : tab === 'year-plan' ? 'year' : planMode}
+            onMode={(mode) => { setPlanMode(mode); setTab(mode === 'calendar' ? 'calendar-year' : mode === 'year' ? 'year-plan' : 'plan-board') }}
+            days={(
+              <PlanView
+                days={days}
+                todayNumber={todayNumber}
+                status={status}
+                pillar={pillar}
+                canAct={canAct}
+                onStatus={setStatus}
+                onPillar={setPillar}
+                trends={trends}
+                boards={trendBoards}
+                onApproveAll={() => {
+                  if (!requireAct()) return
+                  const stamp = decisionPatch('approved')
+                  setDays((current) => current.map((item) => ({ ...item, ...stamp })))
+                  pushMessage(`${session?.name || 'Команда'} утвердил все 30 дней`, { kind: 'decision', day: todayDay?.day || 1, title: 'Весь план', body: 'Команда закрыла все дни.' })
+                  notify('Все 30 дней утверждены. Команда видит зелёный статус везде.')
+                }}
+                onAutoPlan={runAutoPlan}
+                onFixRepeats={fixRepeats}
+                repeats={repeats}
+                signals={signals}
+                onOpen={(item) => { setFocus(item.day); setModal('day') }}
+                onSetStatus={setDayStatus}
+                onReview={openReview}
+                onTelegram={(item) => openChannel('telegram', item)}
+                onInstagram={(item) => openChannel('instagram', item)}
+                onProject={(item) => openChannel('project', item)}
+                onMatch={(trend) => rebuildDay(focus, trend)}
+                onReplace={rebuildDay}
+                onForward={forwardDay}
+                onImprove={improveDay}
+                onImproveReel={refineReel}
+              />
+            )}
+            calendar={(
+              <YearCalendar
+                days={days}
+                todayIso={isoDate(clock)}
+                onOpenDay={(dayNumber) => { setFocus(dayNumber); setPlanMode('days'); setTab('plan-board') }}
+                onCopy={async (text) => { await copyText(text); notify('Текст скопирован.') }}
+              />
+            )}
+            year={<YearPlan from={clock} />}
           />
         )}
-        {tab === 'agent' && (
+        {board === 'kedr' && tab === 'agent' && (
           <AIAgent
             days={days}
             day={day}
@@ -1708,7 +1792,7 @@ export default function App() {
             packCount={reworkPack?.items?.length || 0}
           />
         )}
-        {tab === 'daily-desk' && (
+        {board === 'kedr' && tab === 'daily-desk' && (
           <DailyDesk
             days={days}
             today={todayDay}
@@ -1717,30 +1801,36 @@ export default function App() {
             onStatus={setDayStatus}
           />
         )}
-        {tab === 'rework' && (
-          <ReworkDesk
-            pack={reworkPack}
-            days={days}
-            focusId={reworkFocus}
-            canAct={canAct}
-            onPlace={placeRework}
-            onSendChat={(text, attachment) => { if (!requireAct()) return; pushMessage(text, attachment); notify('Отправлено в чат команды.') }}
-            onCopy={async (text) => { await copyText(text); notify('Скопировано.') }}
+        {board === 'kedr' && (tab === 'ahead' || tab === 'three-days' || tab === 'rework') && (
+          <AheadBoard
+            mode={tab === 'rework' ? 'rework' : aheadMode}
+            onMode={(mode) => { setAheadMode(mode); setTab(mode === 'rework' ? 'rework' : 'ahead') }}
+            three={(
+              <ThreeDaysDesk
+                days={days}
+                signals={signals}
+                fromDay={(todayNumber || 0) + 1}
+                canAct={canAct}
+                onPlacePost={placeIdeaPost}
+                onPlaceReel={placeReel}
+                onSendChat={(text, attachment) => { if (!requireAct()) return; pushMessage(text, attachment); notify('Отправлено в чат команды.') }}
+                onCopy={async (text) => { await copyText(text); notify('Скопировано.') }}
+              />
+            )}
+            rework={(
+              <ReworkDesk
+                pack={reworkPack}
+                days={days}
+                focusId={reworkFocus}
+                canAct={canAct}
+                onPlace={placeRework}
+                onSendChat={(text, attachment) => { if (!requireAct()) return; pushMessage(text, attachment); notify('Отправлено в чат команды.') }}
+                onCopy={async (text) => { await copyText(text); notify('Скопировано.') }}
+              />
+            )}
           />
         )}
-        {tab === 'three-days' && (
-          <ThreeDaysDesk
-            days={days}
-            signals={signals}
-            fromDay={(todayNumber || 0) + 1}
-            canAct={canAct}
-            onPlacePost={placeIdeaPost}
-            onPlaceReel={placeReel}
-            onSendChat={(text, attachment) => { if (!requireAct()) return; pushMessage(text, attachment); notify('Отправлено в чат команды.') }}
-            onCopy={async (text) => { await copyText(text); notify('Скопировано.') }}
-          />
-        )}
-        {(tab === 'check' || tab === 'analytics') && (
+        {board === 'kedr' && (tab === 'check' || tab === 'analytics') && (
           <CheckDesk
             days={days}
             canAct={canAct}
@@ -1749,7 +1839,7 @@ export default function App() {
             onReview={openReview}
           />
         )}
-        {tab === 'events-30' && (
+        {board === 'kedr' && tab === 'events-30' && (
           <EventsDesk
             days={days}
             canAct={canAct}
@@ -1762,43 +1852,8 @@ export default function App() {
             onCopy={async (text) => { await copyText(text); notify('Анонс скопирован.') }}
           />
         )}
-        {tab === 'plan-30' && (
-          <PlanView
-            days={days}
-            todayNumber={todayNumber}
-            status={status}
-            pillar={pillar}
-            canAct={canAct}
-            onStatus={setStatus}
-            onPillar={setPillar}
-            trends={trends}
-            boards={trendBoards}
-            onApproveAll={() => {
-              if (!requireAct()) return
-              const stamp = decisionPatch('approved')
-              setDays((current) => current.map((item) => ({ ...item, ...stamp })))
-              pushMessage(`${session?.name || 'Команда'} утвердил все 30 дней`, { kind: 'decision', day: todayDay?.day || 1, title: 'Весь план', body: 'Команда закрыла все дни.' })
-              notify('Все 30 дней утверждены. Команда видит зелёный статус везде.')
-            }}
-            onAutoPlan={runAutoPlan}
-            onFixRepeats={fixRepeats}
-            repeats={repeats}
-            signals={signals}
-            onOpen={(item) => { setFocus(item.day); setModal('day') }}
-            onSetStatus={setDayStatus}
-            onReview={openReview}
-            onTelegram={(item) => openChannel('telegram', item)}
-            onInstagram={(item) => openChannel('instagram', item)}
-            onProject={(item) => openChannel('project', item)}
-            onMatch={(trend) => rebuildDay(focus, trend)}
-            onReplace={rebuildDay}
-            onForward={forwardDay}
-            onImprove={improveDay}
-            onImproveReel={refineReel}
-          />
-        )}
-        {tab === 'posts-30' && <PostsView days={days} todayNumber={todayNumber} canAct={canAct} onToggleExtension={toggleExtension} onSetStatus={setDayStatus} onReview={openReview} onCopy={async (text) => { await copyText(text); notify('Текст поста скопирован.') }} onExport={exportCsv} />}
-        {tab === 'posts-edit' && (
+        {board === 'kedr' && tab === 'posts-30' && <PostsView days={days} todayNumber={todayNumber} canAct={canAct} onToggleExtension={toggleExtension} onSetStatus={setDayStatus} onReview={openReview} onCopy={async (text) => { await copyText(text); notify('Текст поста скопирован.') }} onExport={exportCsv} />}
+        {board === 'kedr' && tab === 'posts-edit' && (
           <PostWorkshop
             days={days}
             day={day}
@@ -1819,7 +1874,7 @@ export default function App() {
             }}
           />
         )}
-        {tab === 'site-desk' && isDeveloper && (
+        {board === 'kedr' && tab === 'site-desk' && isDeveloper && (
           <SiteDesk
             days={days}
             notes={siteNotes}
@@ -1834,8 +1889,8 @@ export default function App() {
             onRestore={restoreDay}
           />
         )}
-        {tab === 'news-feed' && <TrendFeed items={recentNews} days={days} day={day} canAct={canAct} onPick={setFocus} onWrite={writeNews} />}
-        {tab === 'tg-channels' && (
+        {board === 'kedr' && tab === 'news-feed' && <TrendFeed items={recentNews} days={days} day={day} canAct={canAct} onPick={setFocus} onWrite={writeNews} />}
+        {board === 'kedr' && tab === 'tg-channels' && (
           <ChannelDesk
             channels={channels}
             hidden={hiddenChannels}
@@ -1849,7 +1904,7 @@ export default function App() {
             onRestoreAll={restoreLiveAll}
           />
         )}
-        {tab === 'reels-30' && (
+        {board === 'kedr' && tab === 'reels-30' && (
           <ReelsView
             days={days}
             day={day}
@@ -1865,7 +1920,7 @@ export default function App() {
             onCopy={async (text) => { await copyText(text); notify('Текст рилса скопирован.') }}
           />
         )}
-        {tab === 'themes-30' && (
+        {board === 'kedr' && tab === 'themes-30' && (
           <ThemesView
             days={days}
             day={day}
@@ -1878,7 +1933,7 @@ export default function App() {
             onUndo={undoLast}
           />
         )}
-        {tab === 'files-tg' && (
+        {board === 'kedr' && tab === 'files-tg' && (
           <FilesView
             files={files}
             telegram={telegram}
@@ -1893,7 +1948,7 @@ export default function App() {
             onDigest={() => { if (!requireAct()) return; notify('Сводка отмечена. Утренний бот появится вместе с Telegram API.') }}
           />
         )}
-        {tab === 'insta-analytics' && (
+        {board === 'kedr' && tab === 'insta-analytics' && (
           <InstaView
             days={days}
             canAct={canAct}
@@ -1906,7 +1961,7 @@ export default function App() {
             onAnalyze={analyze}
           />
         )}
-        {tab === 'github-tz' && (
+        {board === 'kedr' && tab === 'github-tz' && (
           <TeamView
             messages={chat}
             members={members}
@@ -1920,6 +1975,7 @@ export default function App() {
         </motion.div>
         </Suspense>
       </main>
+      <AssistantDock day={todayDay} date={clock} />
       </div>
 
       <ReviewSheet
